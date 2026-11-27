@@ -30,7 +30,41 @@ const isPanel = !slugParam; // без ?s= — панель, с ?s= — сайт
 
   <div class="row">
     <input id="slug" placeholder="имя сайта (латиницей, my-site)">
-    <button onclick="upload()">📤 Загрузить в Firebase</button>
+    <button onclick="upload({
+    if (!files.length) return alert('Сначала выбери ZIP или HTML');
+    const manual = document.getElementById('slug').value.trim();
+    for (const f of files) {
+      const slug = (files.length === 1 ? manual : f.name).toLowerCase().replace(/[^a-z0-9\-]/g,'-');
+      if (!slug) { alert('Введи имя сайта'); return; }
+      const chunks = {};
+      const n = Math.ceil(f.content.length / CHUNK);
+      for (let i = 0; i < n; i++) chunks[i] = f.content.slice(i * CHUNK, (i + 1) * CHUNK);
+      try {
+        const res = await fetch(`${DB}/sites/${slug}.json`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            meta: { title: slug, chunks: n, size: f.content.length, published: true,
+                    updatedAt: new Date().toISOString() },
+            chunks
+          })
+        });
+        const text = await res.text();
+        if (res.ok) {
+          log(`✓ Сайт «${slug}» отправлен: ${n} кусочков`);
+        } else {
+          log(`✗ Ошибка ${slug}: HTTP ${res.status} — ${text.slice(0, 200)}`);
+          alert(`Ошибка загрузки: HTTP ${res.status}\n${text.slice(0, 200)}`);
+        }
+      } catch (err) {
+        alert('Ошибка сети: ' + err.message);
+        console.error('Ошибка загрузки:', err);
+        log(`✗ Сеть при загрузке «${slug}»: ${err.message}`);
+      }
+    }
+    document.getElementById('file').value = '';
+    files = [];
+    loadSites();
+  })">📤 Загрузить в Firebase</button>
   </div>
   <p style="color:#888;font-size:13px">Если выбрал несколько файлов — каждый загрузится отдельно, имя возьмётся из названия файла.</p>
 
