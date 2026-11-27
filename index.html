@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Мой хостинг</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body{font-family:sans-serif;background:#111;color:#eee;max-width:720px;margin:0 auto;padding:20px}
+  input,button{font-size:15px;padding:8px;border-radius:8px;border:1px solid #444;background:#1e1e1e;color:#eee}
+  button{cursor:pointer;background:#2b6cb0;border:none}
+  button.danger{background:#b02b2b}
+  .site{border:1px solid #333;border-radius:10px;padding:12px;margin:10px 0}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center}
+  #log{color:#8f8;font-family:monospace;font-size:13px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<script>
+const DB = 'https://my-world-f590e-default-rtdb.firebaseio.com';
+const slugParam = new URLSearchParams(location.search).get('s');
+const isPanel = !slugParam; // без ?s= — панель, с ?s= — сайт
+</script>
+
+<!-- ================== ПАНЕЛЬ УПРАВЛЕНИЯ ================== -->
+<div id="panel" style="display:none">
+  <h1>🚀 Мой хостинг</h1>
+
+  <p><b>1.</b> Выбери ZIP с HTML или сам HTML-файл (можно несколько):</p>
+  <input type="file" id="file" accept=".zip,.html,.htm" multiple>
+
+  <div class="row">
+    <input id="slug" placeholder="имя сайта (латиницей, my-site)">
+    <button onclick="upload()">📤 Загрузить в Firebase</button>
+  </div>
+  <p style="color:#888;font-size:13px">Если выбрал несколько файлов — каждый загрузится отдельно, имя возьмётся из названия файла.</p>
+
+  <hr>
+  <h2>Мои сайты</h2>
+  <div id="list">Загрузка…</div>
+  <pre id="log"></pre>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+if (isPanel) {
+  // ----- показываем панель -----
+  document.getElementById('panel').style.display = 'block';
+  document.title = 'Мой хостинг — панель';
+
+  const CHUNK = 10000; // размер кусочка, символов
+  let files = [];
+
+  const log = m => document.getElementById('log').textContent += m + '\n';
+  const slugify = s => s.toLowerCase().replace(/\.html?$/i,'').replace(/[^a-z0-9\-]/g,'-');
+
+  // --- Выбор файлов: ZIP или HTML ---
+  document.getElementById('file').addEventListener('change', async e => {
+    files = [];
+    document.getElementById('slug').value = '';
+    for (const file of e.target.files) {
+      if (/\.zip$/i.test(file.name)) {
+        const zip = await JSZip.loadAsync(file);
+        const names = Object.keys(zip.files).filter(n => /\.html?$/i.test(n) && !zip.files[n].dir);
+        if (!names.length) { log(`✗ В архиве ${file.name} нет HTML-файла`); continue; }
+        const content = await zip.file(names[0]).async('string');
+        files.push({ name: slugify(names[0]) || slugify(file.name.replace(/\.zip$/i,'')), content });
+        log(`✓ ${file.name} → найден ${names[0]} (${content.length} симв.)`);
+      } else if (/\.html?$/i.test(file.name)) {
+        const content = await file.text();
+        files.push({ name: slugify(file.name), content });
+        log(`✓ ${file.name} (${content.length} симв.)`);
+      }
+    }
+    if (!files.length) log('✗ Нет подходящих файлов');
+    else if (files.length === 1) document.getElementById('slug').value = files[0].name;
+  });
+
+  // --- Отправка в Firebase кусочками ---
+  async function upload() {
+    if (!files.length) return alert('Сначала выбери ZIP или HTML');
+    const manual = document.getElementById('slug').value.trim();
+    for (const f of files) {
+      const slug = (files.length === 1 ? manual : f.name).toLowerCase().replace(/[^a-z0-9\-]/g,'-');
+      if (!slug) { log('✗ Введи имя сайта'); return; }
+      const chunks = {};
+      const n = Math.ceil(f.content.length / CHUNK);
+      for (let i = 0; i < n; i++) chunks[i] = f.content.slice(i * CHUNK, (i + 1) * CHUNK);
+      const res = await fetch(`${DB}/sites/${slug}.json`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          meta: { title: slug, chunks: n, size: f.content.length, published: true,
+                  updatedAt: new Date().toISOString() },
+          chunks
+        })
+      });
+      log(res.ok ? `✓ Сайт «${slug}» отправлен: ${n} кусочков` : `✗ Ошибка ${slug}: ` + res.status);
+    }
+    document.getElementById('file').value = '';
+    files = [];
+    loadSites();
+  }
+
+  // --- Список сайтов ---
+  async function loadSites() {
+    const r = await fetch(`${DB}/sites.json`).then(r => r.json());
+    const el = document.getElementById('list');
+    el.innerHTML = '';
+    if (!r) { el.textContent = 'Пока пусто'; return; }
+    for (const slug in r) {
+      const m = r[slug].meta || {};
+      const d = document.createElement('div');
+      d.className = 'site';
+      d.innerHTML = `
+        <b>${slug}</b> — ${m.published ? '✅ выложен' : '⚪ скрыт'}
+        <span style="color:#888">(${m.chunks || '?'} кусочков, ${m.size || '?'} симв.)</span>
+        <div class="row">
+          <button onclick="setPub('${slug}',${!m.published})">${m.published ? 'Скрыть' : 'Выложить'}</button>
+          <button class="danger" onclick="del('${slug}')">Удалить</button>
+          <input id="dom-${slug}" placeholder="мой-домен.ru" value="${(m.domain||'').replace(/"/g,'&quot;')}">
+          <button onclick="setDom('${slug}')">Привязать домен</button>
+          <a href="?s=${slug}" target="_blank">Открыть ↗</a>
+        </div>`;
+      el.appendChild(d);
+    }
+  }
+
+  async function setPub(slug, val) {
+    await fetch(`${DB}/sites/${slug}/meta/published.json`, { method: 'PUT', body: val });
+    loadSites();
+  }
+  async function del(slug) {
+    if (!confirm('Удалить сайт ' + slug + '?')) return;
+    await fetch(`${DB}/sites/${slug}.json`, { method: 'DELETE' });
+    loadSites();
+  }
+  async function setDom(slug) {
+    const d = document.getElementById('dom-' + slug).value.trim().toLowerCase();
+    await fetch(`${DB}/sites/${slug}/meta/domain.json`, { method: 'PUT', body: JSON.stringify(d) });
+    if (d) { // точки в ключах Firebase запрещены, кодируем
+      await fetch(`${DB}/domains/${d.replace(/\./g,'_')}.json`, { method: 'PUT', body: JSON.stringify(slug) });
+    }
+    loadSites();
+  }
+
+  loadSites();
+
+} else {
+  // ================== ПОКАЗ САЙТА ==================
+  (async () => {
+    // имя сайта: из ?s=..., либо поиск по домену
+    let slug = slugParam;
+    if (!slug) {
+      const key = location.hostname.replace(/\./g, '_');
+      const r = await fetch(`${DB}/domains/${key}.json`);
+      slug = await r.json();
+    }
+    if (!slug) { document.body.textContent = 'Сайт не найден. Открой страницу без ?s= чтобы попасть в панель.'; return; }
+
+    const meta = await (await fetch(`${DB}/sites/${slug}/meta.json`)).json();
+    if (!meta) { document.body.textContent = 'Сайт «' + slug + '» не найден'; return; }
+    if (!meta.published) { document.body.textContent = 'Сайт «' + slug + '» скрыт владельцем'; return; }
+
+    // склеиваем кусочки в единый HTML
+    let html = '';
+    for (let i = 0; i < meta.chunks; i++) {
+      html += await (await fetch(`${DB}/sites/${slug}/chunks/${i}.json`)).json();
+    }
+    document.open();
+    document.write(html);
+    document.close();
+  })();
+}
+</script>
+</body>
+</html>
