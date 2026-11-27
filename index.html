@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мой хостинг</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Arial,sans-serif;background:#0f1220;color:#e8eaf6}
+  header{padding:18px 24px;background:#171b30;border-bottom:1px solid #2a3050;font-size:20px;font-weight:700}
+  .wrap{max-width:900px;margin:24px auto;padding:0 16px}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+  button{font-family:inherit}
+  .tabs button,.btn{background:#3b5bdb;color:#fff;border:0;padding:10px 16px;border-radius:8px;cursor:pointer;font-size:15px}
+  .tabs button.active{background:#5c7cfa}
+  .btn.red{background:#e03131}
+  .btn.gray{background:#364065}
+  .card{background:#171b30;border:1px solid #2a3050;border-radius:12px;padding:18px;margin-bottom:16px}
+  input[type=text],input[type=file],textarea{width:100%;padding:10px;border-radius:8px;border:1px solid #2a3050;background:#0f1220;color:#fff;margin:6px 0 12px;font-family:inherit}
+  textarea{min-height:220px;font-family:Consolas,monospace;font-size:13px}
+  .site{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #2a3050}
+  .site:last-child{border:0}
+  .bar{height:10px;background:#2a3050;border-radius:6px;overflow:hidden;margin-top:10px}
+  .bar div{height:100%;width:0;background:#51cf66;transition:width .2s}
+  #log{font-size:13px;color:#adb5d6;white-space:pre-wrap;margin-top:8px}
+  .hide{display:none}
+  #viewer iframe{width:100vw;height:100vh;border:0;position:fixed;inset:0;background:#fff}
+  #viewerMsg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0f1220;color:#fff;font-size:18px;text-align:center;padding:20px}
+  code{background:#0f1220;padding:2px 6px;border-radius:5px}
+  ol li{margin-bottom:6px}
+  .modes{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+  .modes button{background:#364065;color:#fff;border:0;padding:8px 14px;border-radius:8px;cursor:pointer}
+  .modes button.active{background:#5c7cfa}
+</style>
+</head>
+<body>
+
+<div id="viewer" class="hide"><div id="viewerMsg">Загрузка сайта...</div></div>
+
+<div id="panel">
+<header>🌐 Мой хостинг</header>
+<div class="wrap">
+
+  <div class="tabs">
+    <button class="active" data-tab="upload">📤 Выложить сайт</button>
+    <button data-tab="sites">📁 Мои сайты</button>
+    <button data-tab="domain">🔗 Домен</button>
+    <button data-tab="settings">⚙️ Настройки</button>
+  </div>
+
+  <!-- ЗАГРУЗКА -->
+  <div id="tab-upload" class="card">
+    <h3>Выложить сайт</h3>
+    <label>Имя сайта (латиницей, без пробелов)</label>
+    <input type="text" id="siteName" placeholder="mysite">
+
+    <div class="modes">
+      <button class="active" data-mode="zip">📦 ZIP-архив</button>
+      <button data-mode="file">📄 HTML-файл</button>
+      <button data-mode="text">✍️ HTML-текст</button>
+    </div>
+
+    <div id="mode-zip">
+      <label>ZIP-архив (внутри должен быть index.html)</label>
+      <input type="file" id="zipFile" accept=".zip">
+    </div>
+    <div id="mode-file" class="hide">
+      <label>Один HTML-файл</label>
+      <input type="file" id="htmlFile" accept=".html,.htm,text/html">
+    </div>
+    <div id="mode-text" class="hide">
+      <label>Вставь код HTML</label>
+      <textarea id="htmlText" placeholder="<!DOCTYPE html>&#10;<html>...</html>"></textarea>
+    </div>
+
+    <button class="btn" id="uploadBtn">🚀 Выложить сайт</button>
+    <div class="bar"><div id="barFill"></div></div>
+    <div id="log"></div>
+  </div>
+
+  <!-- МОИ САЙТЫ -->
+  <div id="tab-sites" class="card hide">
+    <h3>Мои сайты</h3>
+    <div id="siteList">Загрузка...</div>
+    <button class="btn gray" id="refreshBtn">🔄 Обновить</button>
+  </div>
+
+  <!-- ДОМЕН -->
+  <div id="tab-domain" class="card hide">
+    <h3>Настройка домена</h3>
+    <label>Сайт</label>
+    <input type="text" id="domSite" placeholder="mysite">
+    <label>Домен (например, example.com)</label>
+    <input type="text" id="domName" placeholder="example.com">
+    <button class="btn" id="domSave">💾 Сохранить домен</button>
+    <div id="domOut" style="margin-top:14px"></div>
+    <hr style="border-color:#2a3050;margin:18px 0">
+    <b>Как подключить домен к GitHub Pages:</b>
+    <ol>
+      <li>В репозитории с этим хостингом создай файл <code>CNAME</code> с одной строкой: твой домен.</li>
+      <li>У регистратора добавь записи <code>A</code>: <code>185.199.108.153</code>, <code>185.199.109.153</code>, <code>185.199.110.153</code>, <code>185.199.111.153</code>.</li>
+      <li>Для <code>www</code> добавь <code>CNAME</code> на <code>ТВОЙ_НИК.github.io</code>.</li>
+      <li>Repo → Settings → Pages → Custom domain → впиши домен → включи <b>Enforce HTTPS</b>.</li>
+      <li>Если домен открывается без <code>?site=</code>, хостинг сам найдёт привязанный к домену сайт.</li>
+    </ol>
+  </div>
+
+  <!-- НАСТРОЙКИ -->
+  <div id="tab-settings" class="card hide">
+    <h3>Настройки</h3>
+    <label>Firebase Realtime Database URL</label>
+    <input type="text" id="dbUrl">
+    <label>Размер кусочка (КБ)</label>
+    <input type="text" id="chunkKb">
+    <button class="btn" id="saveSettings">Сохранить</button>
+    <p style="font-size:13px;color:#adb5d6">
+      В Firebase → Realtime Database → Rules должно быть разрешено чтение и запись:<br>
+      <code>{"rules":{".read":true,".write":true}}</code>
+    </p>
+  </div>
+
+</div>
+</div>
+
+<script>
+const DEFAULT_DB = "https://my-world-f590e-default-rtdb.firebaseio.com";
+const cfg = {
+  db: (localStorage.getItem("hostDb") || DEFAULT_DB).replace(/\/$/,""),
+  chunk: (parseInt(localStorage.getItem("hostChunk")) || 200) * 1024
+};
+const $ = id => document.getElementById(id);
+const log = t => { $("log").textContent += t + "\n"; };
+const setBar = p => { $("barFill").style.width = p + "%"; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ---------- вкладки ---------- */
+document.querySelectorAll(".tabs button").forEach(b=>{
+  b.onclick = ()=>{
+    document.querySelectorAll(".tabs button").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");
+    ["upload","sites","domain","settings"].forEach(t=>$("tab-"+t).classList.add("hide"));
+    $("tab-"+b.dataset.tab).classList.remove("hide");
+    if(b.dataset.tab==="sites") loadSites();
+  };
+});
+
+/* ---------- режимы загрузки ---------- */
+let mode = "zip";
+document.querySelectorAll(".modes button").forEach(b=>{
+  b.onclick = ()=>{
+    document.querySelectorAll(".modes button").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");
+    mode = b.dataset.mode;
+    ["zip","file","text"].forEach(m=>$("mode-"+m).classList.add("hide"));
+    $("mode-"+mode).classList.remove("hide");
+  };
+});
+
+/* ---------- настройки ---------- */
+$("dbUrl").value = cfg.db;
+$("chunkKb").value = cfg.chunk/1024;
+$("saveSettings").onclick = ()=>{
+  localStorage.setItem("hostDb", $("dbUrl").value.trim());
+  localStorage.setItem("hostChunk", $("chunkKb").value.trim());
+  alert("Сохранено. Страница перезагрузится.");
+  location.reload();
+};
+
+/* ---------- вспомогательные ---------- */
+function bytesToBase64(bytes){
+  let bin = "";
+  const step = 0x8000;
+  for(let i=0;i<bytes.length;i+=step){
+    bin += String.fromCharCode.apply(null, bytes.subarray(i,i+step));
+  }
+  return btoa(bin);
+}
+function base64ToBytes(b64){
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i);
+  return out;
+}
+async function fb(path, method="GET", body){
+  const r = await fetch(`${cfg.db}/${path}.json`, {
+    method,
+    headers:{"Content-Type":"application/json"},
+    body: body===undefined ? undefined : JSON.stringify(body)
+  });
+  if(!r.ok) throw new Error(`Firebase ${method} ${path}: ${r.status}`);
+  return r.json();
+}
+function readFileBytes(file){
+  return new Promise((res,rej)=>{
+    const fr = new FileReader();
+    fr.onload = ()=>res(new Uint8Array(fr.result));
+    fr.onerror = ()=>rej(fr.error);
+    fr.readAsArrayBuffer(file);
+  });
+}
+
+/* ---------- ЗАГРУЗКА ---------- */
+$("uploadBtn").onclick = async ()=>{
+  $("log").textContent = ""; setBar(0);
+  const name = $("siteName").value.trim().toLowerCase();
+  if(!/^[a-z0-9_-]+$/.test(name)) return alert("Имя: только a-z, 0-9, - и _");
+
+  try{
+    const files = {};
+
+    if(mode==="zip"){
+      const file = $("zipFile").files[0];
+      if(!file) return alert("Выбери ZIP-файл");
+      log("Читаю ZIP...");
+      const zip = await JSZip.loadAsync(file);
+      for(const [path, entry] of Object.entries(zip.files)){
+        if(entry.dir || path.startsWith("__MACOSX")) continue;
+        files[path] = bytesToBase64(await entry.async("uint8array"));
+      }
+      // если всё лежит в одной папке — убираем префикс
+      const paths = Object.keys(files);
+      if(paths.length && paths[0].includes("/")){
+        const first = paths[0].split("/")[0];
+        if(paths.every(p=>p.startsWith(first+"/"))){
+          const fixed = {};
+          for(const p of paths) fixed[p.slice(first.length+1)] = files[p];
+          Object.keys(files).forEach(k=>delete files[k]);
+          Object.assign(files, fixed);
+        }
+      }
+    }
+    else if(mode==="file"){
+      const file = $("htmlFile").files[0];
+      if(!file) return alert("Выбери HTML-файл");
+      files["index.html"] = bytesToBase64(await readFileBytes(file));
+    }
+    else{
+      const text = $("htmlText").value;
+      if(!text.trim()) return alert("Вставь HTML-код");
+      files["index.html"] = bytesToBase64(new TextEncoder().encode(text));
+    }
+
+    const count = Object.keys(files).length;
+    if(!count) throw new Error("Нет файлов для загрузки");
+    if(!files["index.html"]) throw new Error("Нет index.html в корне");
+
+    log(`Файлов: ${count}. Превращаю в текст (TXT)...`);
+    const txt = JSON.stringify(files);
+    const parts = [];
+    for(let i=0;i<txt.length;i+=cfg.chunk) parts.push(txt.slice(i,i+cfg.chunk));
+    log(`Размер: ${(txt.length/1024).toFixed(0)} КБ, кусочков: ${parts.length}`);
+
+    const oldMeta = await fb(`sites/${name}/meta`);
+    const oldDomain = oldMeta && oldMeta.domain ? oldMeta.domain : "";
+
+    await fb(`sites/${name}`, "DELETE");
+    for(let i=0;i<parts.length;i++){
+      await fb(`sites/${name}/chunks/${i}`, "PUT", parts[i]);
+      setBar(Math.round(((i+1)/parts.length)*100));
+      log(`Кусочек ${i+1}/${parts.length} отправлен`);
+    }
+    await fb(`sites/${name}/meta`, "PUT", {
+      name, parts: parts.length, size: txt.length, files: count,
+      updated: Date.now(), domain: oldDomain
+    });
+
+    log("✅ Готово! Ссылка: " + location.origin + location.pathname + "?site=" + name);
+  }catch(e){
+    log("❌ Ошибка: " + e.message);
+  }
+};
+
+/* ---------- СПИСОК САЙТОВ ---------- */
+async function loadSites(){
+  const box = $("siteList");
+  box.textContent = "Загрузка...";
+  try{
+    const data = await fetch(`${cfg.db}/sites.json?shallow=true`).then(r=>r.json());
+    if(!data){ box.textContent = "Пока нет сайтов."; return; }
+    box.innerHTML = "";
+    for(const name of Object.keys(data)){
+      const meta = await fb(`sites/${name}/meta`) || {};
+      const link = location.origin + location.pathname + "?site=" + name;
+      const row = document.createElement("div");
+      row.className = "site";
+      row.innerHTML = `
+        <div><b>${esc(name)}</b><br><small>${meta.files||"?"} файлов, ${meta.size?Math.round(meta.size/1024):"?"} КБ
+        ${meta.domain?" · 🔗 "+esc(meta.domain):""}</small></div>
+        <div>
+          <a href="${esc(link)}" target="_blank"><button class="btn">Открыть</button></a>
+          <button class="btn gray" data-copy="${esc(link)}">Ссылка</button>
+          <button class="btn red" data-del="${esc(name)}">Удалить</button>
+        </div>`;
+      box.appendChild(row);
+    }
+    box.querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>{
+      navigator.clipboard.writeText(b.dataset.copy); b.textContent="Скопировано";
+    });
+    box.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{
+      if(!confirm("Удалить сайт "+b.dataset.del+"?")) return;
+      await fb(`sites/${b.dataset.del}`, "DELETE");
+      loadSites();
+    });
+  }catch(e){ box.textContent = "Ошибка: "+e.message; }
+}
+$("refreshBtn").onclick = loadSites;
+
+/* ---------- ДОМЕН ---------- */
+$("domSave").onclick = async ()=>{
+  const site = $("domSite").value.trim().toLowerCase();
+  const dom = $("domName").value.trim().toLowerCase();
+  if(!site||!dom) return alert("Заполни оба поля");
+  try{
+    const meta = await fb(`sites/${site}/meta`);
+    if(!meta) return alert("Такого сайта нет");
+    await fb(`sites/${site}/meta/domain`, "PUT", dom);
+    await fb(`domains/${dom.replace(/\./g,"_")}`, "PUT", site);
+    $("domOut").innerHTML = `Сохранено. Файл <code>CNAME</code> для репозитория:<br><code>${esc(dom)}</code><br>
+      Теперь по адресу <code>https://${esc(dom)}/</code> будет открываться сайт <b>${esc(site)}</b>.`;
+  }catch(e){ alert(e.message); }
+};
+
+/* ---------- ПОКАЗ САЙТА (склейка кусочков) ---------- */
+const MIME = {
+  html:"text/html", htm:"text/html", css:"text/css", js:"text/javascript",
+  json:"application/json", png:"image/png", jpg:"image/jpeg", jpeg:"image/jpeg",
+  gif:"image/gif", svg:"image/svg+xml", webp:"image/webp", ico:"image/x-icon",
+  txt:"text/plain", woff:"font/woff", woff2:"font/woff2", ttf:"font/ttf",
+  mp3:"audio/mpeg", mp4:"video/mp4", webm:"video/webm", wav:"audio/wav"
+};
+const mimeOf = p => MIME[(p.split(".").pop() || "").toLowerCase()] || "application/octet-stream";
+
+function normPath(base, rel){
+  if(/^(https?:|data:|blob:|mailto:|tel:|#|\/\/)/i.test(rel)) return null;
+  rel = rel.split("#")[0].split("?")[0];
+  if(!rel) return null;
+  const parts = rel.startsWith("/") ? [] : base.split("/").slice(0,-1);
+  for(const seg of rel.split("/")){
+    if(seg===""||seg===".") continue;
+    if(seg==="..") parts.pop(); else parts.push(seg);
+  }
+  return decodeURIComponent(parts.join("/"));
+}
+
+async function showSite(name){
+  $("panel").classList.add("hide");
+  $("viewer").classList.remove("hide");
+  const msg = $("viewerMsg");
+  try{
+    const meta = await fb(`sites/${name}/meta`);
+    if(!meta) throw new Error("Сайт «"+name+"» не найден");
+
+    // скачиваем все кусочки параллельно и склеиваем по порядку
+    const parts = await Promise.all(
+      Array.from({length: meta.parts}, (_,i)=>fb(`sites/${name}/chunks/${i}`))
+    );
+    if(parts.some(p=>typeof p !== "string")) throw new Error("Не хватает кусочков сайта");
+    const files = JSON.parse(parts.join(""));
+
+    // blob-ссылки для всех файлов, кроме html
+    const blobs = {};
+    for(const [p, b64] of Object.entries(files)){
+      if(/\.html?$/i.test(p)) continue;
+      blobs[p] = URL.createObjectURL(new Blob([base64ToBytes(b64)], {type: mimeOf(p)}));
+    }
+
+    const pageName = (new URLSearchParams(location.search).get("page")) || "index.html";
+    const pageB64 = files[pageName] || files["index.html"];
+    let html = new TextDecoder().decode(base64ToBytes(pageB64));
+
+    // подмена относительных путей на blob
+    html = html.replace(/(src|href|poster)\s*=\s*(["'])(.*?)\2/gi, (m, attr, q, val)=>{
+      const p = normPath(pageName, val);
+      if(p && blobs[p]) return `${attr}=${q}${blobs[p]}${q}`;
+      return m;
+    });
+    // css url(...) внутри <style> и style=""
+    html = html.replace(/url\(\s*(["']?)(.*?)\1\s*\)/gi, (m, q, val)=>{
+      const p = normPath(pageName, val);
+      if(p && blobs[p]) return `url(${blobs[p]})`;
+      return m;
+    });
+
+    const frame = document.createElement("iframe");
+    frame.setAttribute("allow","fullscreen; autoplay; camera; microphone; geolocation");
+    frame.srcdoc = html;
+    $("viewer").innerHTML = "";
+    $("viewer").appendChild(frame);
+  }catch(e){
+    msg.textContent = "❌ " + e.message;
+  }
+}
+
+/* ---------- ЗАПУСК ---------- */
+(async ()=>{
+  const q = new URLSearchParams(location.search).get("site");
+  const h = location.hash.replace("#","").trim();
+  if(q) return showSite(q.toLowerCase());
+  if(h && /^[a-z0-9_-]+$/i.test(h)) return showSite(h.toLowerCase());
+
+  // открыли по своему домену без ?site= — ищем привязку
+  const host = location.hostname;
+  if(host && !host.endsWith("github.io") && host!=="localhost" && host!==""){
+    try{
+      const site = await fb(`domains/${host.replace(/\./g,"_")}`);
+      if(site) return showSite(site);
+    }catch(e){}
+  }
+})();
+</script>
+</body>
+</html>
